@@ -4,6 +4,7 @@ Run from the repo root:  streamlit run app/streamlit_app.py
 """
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +29,9 @@ def table(name: str) -> pd.DataFrame | None:
 def figure(name: str):
     p = REP / "figures" / name
     if p.exists():
-        st.image(str(p), width="stretch")
+        # Inline the PNG: the media endpoint of some Streamlit versions fails to serve files.
+        b64 = base64.b64encode(p.read_bytes()).decode()
+        st.markdown(f'<img src="data:image/png;base64,{b64}" style="width:100%">', unsafe_allow_html=True)
     else:
         st.info(f"{name} not generated yet")
 
