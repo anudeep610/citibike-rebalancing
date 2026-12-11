@@ -1,0 +1,12 @@
+/data/
+/artifacts/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.zip
+*.egg-info/
+.pytest_cache/
+.DS_Store
+/docs/
+/reports/
+/notebooks/

@@ -1,0 +1,155 @@
+project:
+  name: citibike-rebalancing
+  seed: 42
+
+paths:
+  raw: data/raw
+  interim: data/interim
+  processed: data/processed
+  external: data/external
+  artifacts: artifacts
+  reports: reports
+
+data:
+  year: 2024
+  shift_months: ["2025-01", "2025-02"]
+  s3_listing_url: "https://s3.amazonaws.com/tripdata"
+  gbfs_root: "https://gbfs.citibikenyc.com/gbfs/gbfs.json"
+  gbfs_station_information_fallback: "https://gbfs.citibikenyc.com/gbfs/en/station_information.json"
+  weather_url: "https://archive-api.open-meteo.com/v1/archive"
+  weather_lat: 40.7812          # Central Park
+  weather_lon: -73.9665
+  weather_hourly: [temperature_2m, precipitation, wind_speed_10m]
+  weather_timezone_request: GMT
+  local_timezone: America/New_York
+  min_trip_minutes: 1
+  max_trip_minutes: 180
+  min_station_trips_per_year: 100
+  capacity_match_max_distance_m: 50
+  borough_max_distance_m: 250
+  monthly_volume_tolerance: 0.10
+
+time:
+  slot_minutes: 30
+  slots_per_day: 48
+  episode_start_slot: 12        # 06:00
+  episode_steps: 36             # 06:00-24:00
+
+splits:
+  forecast_train: ["2024-01-01", "2024-07-31"]
+  forecast_val:   ["2024-08-01", "2024-08-31"]
+  forecast_test:  ["2024-09-01", "2024-12-31"]
+  rl_period:      ["2024-09-01", "2024-12-31"]
+  rl_block_anchor: "2024-09-02" # a Monday; 7-day blocks are counted from here
+  rl_block_days: 7
+  rl_block_modulus: 4
+  rl_val_remainder: 1
+  rl_test_remainder: 3
+
+shift:                           # RQ2 stress test (E5)
+  timeline: ["2024-10-01", "2025-02-28"]          # T_s = 7,248 slots; October only provides lag history
+  pre_window: ["2024-11-04", "2024-12-20"]
+  pre_exclude: ["2024-11-25", "2024-12-01"]       # Thanksgiving week
+  post_window: ["2025-01-06", "2025-02-28"]       # congestion pricing started 2025-01-05
+  crz_line: [[40.7735, -73.9935], [40.7605, -73.9585]]   # approx. 60th Street, west end -> east end (lat, lon)
+  crz_border_m: 150
+  crz_zone_min_share: 0.8
+  outside_zone_max_share: 0.2
+  new_station_sim_max_m: 200
+  new_station_flow_max_m: 400
+  max_unmapped_trip_share: 0.10
+  bootstrap_reps: 1000
+
+zones:
+  n_zones: 20
+  kmeans_n_init: 20
+  random_state: 42
+
+grid:
+  rows: 48
+  cols: 16
+  pad_m: 200
+
+forecast:
+  horizon: 4
+  lookback_dense: 8
+  lookback_rnn: 24
+  lookback_rnn_long: 96
+  lookback_cnn: 24
+  daily_lag: 48
+  seasonal_lag: 336
+  batch_size: 128
+  max_epochs: 200
+  early_stopping_patience: 10
+  reduce_lr_patience: 5
+  reduce_lr_factor: 0.5
+  learning_rate: 0.001
+  rain_threshold_mm: 0.5
+  tuner_max_epochs: 60
+  tuner_factor: 3
+
+sim:
+  walk_radius_m: 400
+  max_walk_neighbors: 8
+  init_fill_eval: 0.3
+  init_fill_train_range: [0.2, 0.4]
+  init_fill_station_noise_sd: 0.10
+  truck_capacity: 40
+  bikes_per_action: 20
+  pickup_min_fill: 0.5
+  dropoff_max_fill: 0.5
+  truck_speed_kmh: 12
+  detour_factor: 1.3
+  eval_start_zone: 10
+  n_trucks: 1
+
+reward:
+  mode: relative_to_noop        # alternative: raw
+  w_lost_pickup: 1.0
+  w_walked_pickup: 0.1
+  w_short_redirect: 0.1
+  w_long_redirect: 0.5
+  truck_km_cost: 0.05
+  bike_handling_cost: 0.01
+  scale: 1.0
+
+greedy:
+  target_fill: 0.5
+  min_imbalance_bikes: 10
+
+rl:
+  gamma: 0.99
+  seeds: [0, 1, 2]
+  rainy_day_threshold_mm: 2.0
+  tabular:
+    episodes: 20000
+    alpha: 0.1
+    eps_start: 1.0
+    eps_end: 0.05
+    eps_decay_episodes: 15000
+    eval_every_episodes: 500
+  dqn:
+    total_steps: 150000
+    buffer_size: 100000
+    batch_size: 64
+    learning_rate: 0.0005
+    warmup_steps: 2000
+    train_every: 1
+    target_update_every: 1000
+    eps_start: 1.0
+    eps_end: 0.05
+    eps_decay_steps: 60000
+    hidden: [256, 256]
+    huber_delta: 1.0
+    grad_clip_norm: 10.0
+    double_dqn: true
+    eval_every_steps: 5000
+  reinforce:
+    episodes: 3000
+    episodes_per_update: 8
+    learning_rate: 0.0003
+    value_learning_rate: 0.001
+    entropy_coef: 0.01
+    hidden: [256, 256]
+    gamma: 1.0
+    eval_every_episodes: 200
