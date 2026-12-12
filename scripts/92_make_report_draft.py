@@ -68,7 +68,7 @@ TODO: explain in your own words why softplus outputs, early stopping and time-ba
 See ENVIRONMENT.md: station-level inventories, walking up to 400 m, redirects, one truck of capacity 40 moving up to 20 bikes per action, 125-dimensional observation including forecast net inflow, 41 actions with masking, reward = penalty saved against the no-rebalancing run minus truck costs.
 The evaluation initial fill is 0.3 (a user-approved change from the plan's 0.5, because at 0.5 the no-rebalancing system lost only 0.4% of pickups).
 ### 4.3 RL agents
-Tabular Q-learning (7,200 coarse states), Double DQN with action masking (256-256, replay 100k, target update every 1,000 steps, 150,000 steps), REINFORCE with a learned baseline (3,000 episodes, 8 per update), plus Greedy and Random baselines. Three seeds each. Agents are selected on rl_val and reported on rl_test.
+Tabular Q-learning (7,200 coarse states), Double DQN with action masking (256-256, replay 100k, target update every 1,000 steps, 150,000 steps), plus Greedy and Random baselines. Three seeds each. Agents are selected on rl_val and reported on rl_test.
 
 ## 5. Experiments
 E1 value of forecasting; E2 fleet size; E3 initial fill; E4 weather; E5 congestion-pricing stress test. Protocol: 28 test days, paired Wilcoxon tests, bootstrap confidence intervals (1,000 resamples of days).

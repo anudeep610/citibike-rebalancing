@@ -8,7 +8,7 @@ tab = cfg["paths"]["reports"] / "tables"
 e1 = pd.read_csv(tab / "rl_e1_summary.csv").set_index(["policy", "source"])
 ft = pd.read_csv(tab / "forecast_results_test.csv").query("subset == 'ops'").set_index("model")
 rows = [("NoOp", ("noop", "none")), ("Random", ("random", "none")), ("Greedy, no forecast", ("greedy", "none")), ("Greedy, DNN forecasts", ("greedy", "best")),
-        ("Tabular Q, DNN forecasts", ("tabular", "best")), ("REINFORCE, DNN forecasts", ("reinforce", "best")),
+        ("Tabular Q, DNN forecasts", ("tabular", "best")),
         ("DQN, no forecast", ("dqn", "none")), ("DQN, DNN forecasts", ("dqn", "best")), ("DQN, perfect forecasts", ("dqn", "perfect"))]
 lines = ["| Policy | Trips saved per day | Sd over seeds | Served rate | Truck km per day |", "|---|---|---|---|---|"]
 for name, key in rows:

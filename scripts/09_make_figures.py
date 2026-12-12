@@ -35,7 +35,7 @@ for src in ("none", "best", "perfect"):
         sd = np.std([c["val_trips_saved"].to_numpy()[:n] for c in cs], axis=0)
         x = cs[0]["step"].to_numpy()[:n]
         ax.plot(x, m, label=f"DQN {src}"); ax.fill_between(x, m - sd, m + sd, alpha=0.2)
-for kind, col in (("reinforce", "episode"), ("tabular", "episode")):
+for kind, col in (("tabular", "episode"),):
     cs = [pd.read_csv(models / kind / f"best_seed{s}" / "curve.csv") for s in seeds if (models / kind / f"best_seed{s}" / "curve.csv").exists()]
     if cs:
         n = min(len(c) for c in cs)

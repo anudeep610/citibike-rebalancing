@@ -73,12 +73,12 @@ if page == "Overview":
     st.subheader("Course modules")
     st.table(pd.DataFrame({"Module": ["NN basics & TensorFlow", "DNNs & tuning", "RNNs", "RL", "CNN + hybrid"],
                            "Implemented": ["Single layer and MLP; activation/loss/learning-rate grid", "KerasTuner Hyperband, dropout, L2, early stopping",
-                                           "SimpleRNN vs LSTM vs GRU; lookback 24 vs 96", "Simulator MDP; tabular Q; DQN (Double); REINFORCE",
+                                           "SimpleRNN vs LSTM vs GRU; lookback 24 vs 96", "Simulator MDP; tabular Q; DQN (Double)",
                                            "CNN-LSTM on city grid images; forecasts feed the agents"]}))
     st.subheader("Headline numbers (rl_test)")
     e1 = table("rl_e1_summary.csv")
     if e1 is not None:
-        show = e1[e1["policy"].isin(["noop", "greedy", "dqn", "tabular", "reinforce"])][["policy", "source", "trips_saved_vs_noop_mean", "trips_saved_vs_noop_seed_sd", "served_rate_mean", "truck_km_mean"]]
+        show = e1[e1["policy"].isin(["noop", "greedy", "dqn", "tabular"])][["policy", "source", "trips_saved_vs_noop_mean", "trips_saved_vs_noop_seed_sd", "served_rate_mean", "truck_km_mean"]]
         st.dataframe(show.round(3), width="stretch")
     else:
         st.info("Results not generated yet.")
@@ -118,7 +118,7 @@ elif page == "Rebalancing simulator":
     c = st.columns(5)
     split = c[0].selectbox("Days from", ["rl_test", "shift_post"])
     date = c[0].selectbox("Date", [str(d) for d in dates_in_split(split, cfg)])
-    kind = c[1].selectbox("Policy", ["noop", "greedy", "dqn", "reinforce", "tabular"])
+    kind = c[1].selectbox("Policy", ["noop", "greedy", "dqn", "tabular"])
     source = c[2].selectbox("Forecast source", ["none", "best", "perfect"], index=1)
     n_trucks = c[3].slider("Trucks", 1, 3, 1)
     fill = c[4].slider("Initial fill", 0.3, 0.7, float(cfg["sim"]["init_fill_eval"]), 0.05)

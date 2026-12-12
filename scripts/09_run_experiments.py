@@ -37,7 +37,7 @@ def get_env(split, source):
 
 
 def have(kind, source, seed):
-    d = {"dqn": "dqn", "tabular": "tabular", "reinforce": "reinforce"}.get(kind)
+    d = {"dqn": "dqn", "tabular": "tabular"}.get(kind)
     return d is None or (cfg["paths"]["artifacts"] / "models" / d / f"{source}_seed{seed}").exists()
 
 
@@ -64,7 +64,7 @@ def main_specs():
     s = [("noop", "none", 0), ("random", "none", 0)]
     s += [("greedy", src, 0) for src in GREEDY_SOURCES + ["best"]]  # "best" = a copy of the dnn forecasts; used by the tests and E2-E5
     s += [("dqn", src, sd) for src in ("none", "best", "perfect") for sd in seeds]
-    s += [("tabular", "best", sd) for sd in seeds] + [("reinforce", "best", sd) for sd in seeds]
+    s += [("tabular", "best", sd) for sd in seeds]
     return s
 
 

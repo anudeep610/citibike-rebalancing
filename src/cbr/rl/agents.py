@@ -5,13 +5,12 @@ import keras
 import numpy as np
 
 from cbr.rl.dqn import DQNPolicy
-from cbr.rl.reinforce import PolicyNet
 from cbr.rl.tabular_q import TabularPolicy
 from cbr.sim.policies import GreedyPolicy, NoOpPolicy, RandomPolicy
 
 
 def load_policy(kind: str, source: str, seed: int, cfg: dict, zone_cap: np.ndarray):
-    """kind: noop | random | greedy | tabular | dqn | reinforce."""
+    """kind: noop | random | greedy | tabular | dqn."""
     base = cfg["paths"]["artifacts"] / "models"
     if kind == "noop":
         return NoOpPolicy()
@@ -24,6 +23,4 @@ def load_policy(kind: str, source: str, seed: int, cfg: dict, zone_cap: np.ndarr
         return TabularPolicy(np.load(base / "tabular" / f"{source}_seed{seed}" / "Q.npy"), cfg["greedy"]["target_fill"])
     if kind == "dqn":
         return DQNPolicy(keras.models.load_model(base / "dqn" / f"{source}_seed{seed}" / "best.keras"))
-    if kind == "reinforce":
-        return PolicyNet(keras.models.load_model(base / "reinforce" / f"{source}_seed{seed}" / "best.keras"))
     raise ValueError(kind)

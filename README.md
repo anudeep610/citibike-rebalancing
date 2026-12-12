@@ -1,6 +1,6 @@
 # Forecast-Driven Bike Rebalancing for Citi Bike NYC
 
-Course project for *Deep Learning and Reinforcement Learning*. We forecast Citi Bike pickups and dropoffs per Manhattan zone, replay real 2024 trips in a Gymnasium simulator, and train reinforcement-learning agents (tabular Q-learning, Double DQN, REINFORCE) to route one rebalancing truck.
+Course project for *Deep Learning and Reinforcement Learning*. We forecast Citi Bike pickups and dropoffs per Manhattan zone, replay real 2024 trips in a Gymnasium simulator, and train reinforcement-learning agents (tabular Q-learning and Double DQN) to route one rebalancing truck.
 
 **Research questions**
 1. **RQ1:** does a more accurate demand forecast make the rebalancing agent save more trips?
@@ -22,7 +22,6 @@ Further documentation: `DATASET.md`, `ENVIRONMENT.md`, `docs/explainers/` (one n
 | Greedy, no forecast | 70.8 |  | 0.988 | 53.9 |
 | Greedy, DNN forecasts | 88.0 |  | 0.988 | 57.4 |
 | Tabular Q, DNN forecasts | 98.9 | 1.97 | 0.988 | 99.8 |
-| REINFORCE, DNN forecasts | 96.8 | 2.07 | 0.988 | 121.6 |
 | DQN, no forecast | 110.8 | 0.63 | 0.988 | 80.7 |
 | DQN, DNN forecasts | 107.1 | 0.18 | 0.988 | 71.3 |
 | DQN, perfect forecasts | 113.2 | 1.30 | 0.988 | 78.4 |
@@ -54,7 +53,6 @@ Needs about 20 GB of free disk and an internet connection for the downloads. Kee
 | Simulator sanity | `python scripts/05_sim_sanity.py` | seconds |
 | Baselines, tabular Q | `06_eval_baselines.py`, `06_train_tabular_q.py --source best --seed 0..2`, `06_tabular_report.py best` | 10 min |
 | DQN | `07_train_dqn.py --source none\|best\|perfect --seed 0..2` | 12 min per run |
-| REINFORCE | `08_train_reinforce.py --source best --seed 0..2` | 17 min per run |
 | Experiments and figures | `09_run_experiments.py --exp E1..E5`, `09_make_figures.py`, `90_make_results_summary.py` | 1 min |
 | Demo app | `streamlit run app/streamlit_app.py` | starts in about 10 s |
 
@@ -62,12 +60,94 @@ Every training/evaluation script has `--quick` (tiny subset, at most 2 epochs or
 ```bash
 python scripts/04b_mlp_experiments.py --quick
 python scripts/07_train_dqn.py --source none --quick
-python scripts/08_train_reinforce.py --source none --quick
 pytest -q
 ```
+
+## Model inputs and outputs
+
+### Forecasting models
+Every forecaster is issued at a half-hour slot `t` and predicts the **next 4 half-hours** (t … t+3) for **20 zones × {pickups, dropoffs}**. Its output is **160 numbers**: the shape is (4, 20, 2), flattened. The neural models end in a `softplus` layer, so predictions are never negative. Inputs only use information from before `t`; calendar and weather for the target slots are taken as known (in effect a perfect short-range weather forecast). Counts are divided by their training-period mean (+1) before entering a model, and outputs are rescaled back to trips.
+
+Shared input blocks (`src/cbr/forecasting/datasets.py`):
+
+| Block | Contents | Size |
+|---|---|---|
+| `past_flat` | pickups + dropoffs of all 20 zones for the last 8 slots (4 h), flattened | 8 × 40 = 320 |
+| `known` | for each of the 4 target slots: 9 calendar/weather features (time of day sin/cos, day of week sin/cos, weekend, holiday, temperature, log rain, wind) + the 40 counts 24 h earlier + the 40 counts 7 days earlier | 4 × (9 + 40 + 40) = 356 |
+| `past_seq` | last L slots in time order; each slot = 40 counts + 9 calendar/weather features | (L, 49) |
+| `grid_seq` | last 24 slots as images of Manhattan on a 48 × 16 grid (≈200 m cells); channels = pickups, dropoffs; log-scaled | (24, 48, 16, 2) |
+
+| Model (file in `artifacts/forecasts/`) | Input | Architecture | Output |
+|---|---|---|---|
+| `none` | – | no forecast: all zeros (agents without forecasts) | 160 zeros |
+| `perfect` | – | the **actual** future counts (oracle upper bound, impossible in practice) | 160 true counts |
+| `seasonal_naive` | counts one week earlier | prediction for slot t+h = count at t+h−336 | 160 |
+| `hist_avg` (tables only) | slot of day, weekend/holiday flag | training-period average for that slot | 160 |
+| single layer (experiment) | `past_flat` + `known` = 676 | Dense(160, softplus): non-negative linear regression | 160 |
+| `mlp` | 676 | Dense 256 → Dense 256 (sigmoid, chosen by grid search) → Dense 160 | 160 |
+| `dnn` (= `best`) | 676 | 3 × [Dense 256 → BatchNorm → ReLU] → Dense 160; chosen by KerasTuner Hyperband (2–5 layers, 64–512 units, dropout, L2, batch norm, learning rate) | 160 |
+| SimpleRNN / LSTM / GRU | `past_seq` (L = 24 or 96) + `known` | recurrent layer (64) → concat `known` → Dense 256 (ReLU) → Dropout 0.2 → Dense 160 | 160 |
+| `rnn_best` | `past_seq` (L = 96, i.e. 2 days) + `known` | GRU version of the row above (best RNN on validation) | 160 |
+| `cnn_lstm` | `grid_seq` + `known` | per image: Conv 16 → Pool → Conv 32 → Pool → Dense 128; then LSTM(64) over the 24 images → concat `known` → Dense 256 → Dropout 0.2 → Dense 160 | 160 |
+
+`best` is a copy of whichever neural model has the lowest validation MAE (the DNN). The forecast files hold predictions for every RL day, with shape (days, 36 steps, 4 horizons, 20 zones, 2).
+
+### RL environment (`RebalancingEnv`, `src/cbr/sim/env.py`)
+A Gymnasium environment that replays one real day of trips at 752 Manhattan stations with one truck.
+
+- **Constructor:** `RebalancingEnv(split, forecast_source, cfg, random_start)`. `split` is one of `rl_train`, `rl_val`, `rl_test`, `shift_pre`, `shift_post`; `forecast_source` names a file in `artifacts/forecasts/` (`none`, `best`, `perfect`, …).
+- **Episode:** one day from 06:00 to 24:00, **36 steps of 30 minutes**. `reset(options={date, init_fill, start_zone})` fills stations to `init_fill` (0.3 for evaluation; random 0.2–0.4 in training).
+- **Each step:** the truck acts first, then all real trips in that half-hour are replayed. A rider at an empty station walks to one of up to 8 stations within 400 m, otherwise the trip is lost. A rider at a full dock is redirected nearby, or further away if needed.
+
+**Observation: 125 numbers in [−1, 1]**
+
+| Index | Meaning |
+|---|---|
+| 0–19 | fill of each zone (bikes ÷ docks) |
+| 20–39 | share of stations in the zone that are empty |
+| 40–59 | share of stations in the zone that are full |
+| 60–79 | forecast net inflow (dropoffs − pickups) in the next hour ÷ zone docks |
+| 80–99 | forecast net inflow in the hour after that ÷ zone docks |
+| 100–119 | truck's current zone (one-hot) |
+| 120 | truck load ÷ truck capacity (40) |
+| 121–122 | time of day (sin, cos) |
+| 123 | 1 if weekend or holiday |
+| 124 | progress through the day (step ÷ 36) |
+
+**Actions: `Discrete(41)`, with a validity mask from `env.action_masks()`**
+
+| Action | Meaning | Allowed when |
+|---|---|---|
+| 0 | wait (no-op) | always |
+| 1–20 | drive to zone a−1 and pick up up to 20 bikes from its fullest stations | zone within one half-hour's drive (12 km/h × 1.3 detour), truck not full, some station above 50% fill |
+| 21–40 | drive to zone a−21 and drop off up to 20 bikes at its emptiest stations | zone within reach, truck not empty, some station below 50% fill |
+
+**Reward per step** (`reward.mode: relative_to_noop`):
+`penalty(no truck) − penalty(this policy) − 0.05 × km driven − 0.01 × bikes moved`, where penalty = 1.0 × lost pickups + 0.1 × walked pickups + 0.1 × short redirects + 0.5 × long redirects. The no-truck run of the same day is simulated at `reset`, so a positive reward means the truck prevented losses.
+
+**Episode metrics** (`env.episode_metrics()`): trips saved vs no-op (headline), served rate, lost / walked / redirected trips, truck km, bikes moved, empty and full station-hours, episode return.
+
+**Multi-truck** runs (experiment E2) use `run_episode_multi` in `src/cbr/sim/multi.py`. The trucks act one after another each step, and a zone already targeted in that step is masked for the other trucks.
+
+### Policies (all implement `act(obs, mask) → action`)
+
+| Policy | Uses from the observation | How it decides |
+|---|---|---|
+| NoOp | – | always 0 |
+| Random | mask | uniform over valid actions |
+| Greedy | 0–19, 60–79, 120 | imbalance = (fill + next-hour net inflow − 0.5) × zone docks; drop off at the largest shortage if the truck holds ≥ 20 bikes, otherwise pick up at the largest surplus; act only if the imbalance is ≥ 10 bikes |
+| Tabular Q (`src/cbr/rl/tabular_q.py`) | compressed to 7,200 states: 6 time blocks × 20 truck zones × 3 load levels × 20 "neediest zone" hints | Q table (7,200 × 41); valid action with the highest Q value |
+| DQN (`src/cbr/rl/dqn.py`) | all 125 | network 125 → 256 → 256 → 41 Q values (Double DQN, replay buffer, target network); valid action with the highest Q value |
 
 ## Layout
 `src/cbr/` (data, forecasting, sim, rl, analysis, viz), `scripts/` (numbered entry points), `tests/`, `configs/config.yaml` (all parameters), `data/` and `artifacts/` (git-ignored), `reports/` (tables, figures, summaries), `app/`, `notebooks/`.
 
 ## Fresh clone without data
 Without `data/`, only the data-independent tests run (the data tests are skipped automatically). The full pipeline needs the downloads above.
+
+
+## Results summary
+simple Greedy rule saves about 71 trips/day. Greedy with forecasts saves about 88, and the DQN saves about 107–113.
+
+Forecasts helped Greedy a lot (70.8 → 88.0) but not DQN (110.8 with no forecast vs 107.1 with DNN forecasts). DQN seems to learn the daily rhythm (morning rush, evening return) on its own from the time-of-day inputs. Only perfect forecasts gave it a small edge (113.2). This is the core answer to RQ1.
+
