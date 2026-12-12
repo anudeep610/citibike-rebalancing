@@ -63,6 +63,23 @@ python scripts/07_train_dqn.py --source none --quick
 pytest -q
 ```
 
+## Demo app
+`streamlit run app/streamlit_app.py` (needs `data/`, `artifacts/` and `reports/` to be built). Pages in the sidebar:
+
+| Page | What it shows | Where the numbers come from |
+|---|---|---|
+| Overview | Research questions, course modules, headline table | `reports/tables/` |
+| Forecasts | For a test date and zone: actual pickups and dropoffs vs each model's one-step-ahead forecast, plus that day's MAE | Saved forecasts in `artifacts/forecasts/*.npz` (the neural networks are not re-run) |
+| Rebalancing simulator | Pick a day (`rl_test` or `shift_post`), a policy (noop, greedy, dqn, tabular), a forecast source (none, best, perfect), 1–3 trucks and the starting fill, then **Run**. Shows served rate, lost pickups, trips saved, truck km, a station map per half-hour (red = empty, blue = full) with the truck's route, and cumulative lost trips vs no-op | Runs the simulator live with the trained agents from `artifacts/models/` (seed 0) |
+| Stress test | Congestion-pricing analysis (RQ2) | Saved figures and `shift_stats.csv` |
+| Results | All result tables and figures | `reports/tables/`, `reports/figures/` |
+
+**Day sets in the simulator:**
+- `rl_test`: 28 held-out days, four full weeks: 23–29 Sep, 21–27 Oct, 18–24 Nov and 16–22 Dec 2024 (every 4th week of Sep–Dec 2024).
+- `shift_post`: 54 days, 6 Jan – 28 Feb 2025, after congestion pricing began on 5 Jan 2025. No model was trained on 2025. These are winter days, so expect lower numbers partly because of the season.
+
+The Forecasts page leaves out two sources that would only duplicate another line: `perfect` (identical to the actual counts) and `best` (a copy of `dnn`). Both are still available as forecast sources in the simulator. A policy/source pair that was never trained (for example tabular with `none`) shows an error instead of running.
+
 ## Model inputs and outputs
 
 ### Forecasting models
@@ -75,7 +92,7 @@ Shared input blocks (`src/cbr/forecasting/datasets.py`):
 | `past_flat` | pickups + dropoffs of all 20 zones for the last 8 slots (4 h), flattened | 8 × 40 = 320 |
 | `known` | for each of the 4 target slots: 9 calendar/weather features (time of day sin/cos, day of week sin/cos, weekend, holiday, temperature, log rain, wind) + the 40 counts 24 h earlier + the 40 counts 7 days earlier | 4 × (9 + 40 + 40) = 356 |
 | `past_seq` | last L slots in time order; each slot = 40 counts + 9 calendar/weather features | (L, 49) |
-| `grid_seq` | last 24 slots as images of Manhattan on a 48 × 16 grid (≈200 m cells); channels = pickups, dropoffs; log-scaled | (24, 48, 16, 2) |
+| `grid_seq` | last 24 slots as images of Manhattan on a 48 × 16 grid (cells about 450 m north–south × 640 m east–west); channels = pickups, dropoffs; log-scaled | (24, 48, 16, 2) |
 
 | Model (file in `artifacts/forecasts/`) | Input | Architecture | Output |
 |---|---|---|---|

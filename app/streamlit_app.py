@@ -90,8 +90,9 @@ elif page == "Forecasts":
     d = st.selectbox("Test date", dates)
     z = st.selectbox("Zone", list(range(20)), index=10)
     fdir = cfg["paths"]["artifacts"] / "forecasts"
-    avail = [p.stem for p in sorted(fdir.glob("*.npz")) if p.stem != "none"]
-    models = st.multiselect("Models", avail, default=[m for m in ("seasonal_naive", "best") if m in avail])
+    # hidden duplicates: perfect = the actual line, best = a copy of the dnn file
+    avail = [p.stem for p in sorted(fdir.glob("*.npz")) if p.stem not in ("none", "perfect", "best")]
+    models = st.multiselect("Models", avail, default=[m for m in ("seasonal_naive", "dnn") if m in avail])
     flows = np.load(cfg["paths"]["processed"] / "zone_flows.npy", mmap_mode="r")
     base = (pd.Timestamp(d) - pd.Timestamp(f"{cfg['data']['year']}-01-01")).days * 48 + 12
     hours = [f"{(12 + k) // 2:02d}:{'30' if (12 + k) % 2 else '00'}" for k in range(36)]
